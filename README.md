@@ -1,0 +1,74 @@
+# 静思实验室 FocusLab（7–16 岁前额叶执行功能训练系统）
+
+面向多动、爱做小动作、计算粗心、审题不清、遇难情绪易崩溃、背书慢的 7–16 岁儿童与青少年，采用**分龄双主题 + 80% 胜任区自适应难度 + 全站防崩溃情绪护栏 + 家长诊断看板**设计的自托管 Web 应用。
+
+## 核心功能
+1. **双年龄段主题自动适配**：
+   - `7–10 岁`：温暖柔和的「探索者模式」（Explorer）
+   - `11–16 岁`：沉稳去卡通化的「专注力实验室」（Focus Lab）
+2. **四大专项训练舱**：
+   - **刹车舱（Stop-Signal / Go-No-Go）**：绿灯快按、红灯立刻刹停，专练动作抑制与持续注意。
+   - **审题舱（先圈词、后解锁）**：强制锁定答题按钮 5–7 秒，必须先圈出题干中的单位/否定词/限定条件才解锁作答。
+   - **稳算舱（变色符号高频切换）**：加减乘符号高频变色切换，自动识别“惯性看错符号”错误。
+   - **记忆舱（阶梯挖空 + 间隔重复）**：支持导入学校真实古诗、文言文、英语段落，自动生成 4 级渐进挖空并按 SM-2 算法安排复习。
+3. **全站防崩溃情绪护栏**：
+   - 每日 15 秒情绪签到（疲惫/烦躁自动降低起步难度 1 档）
+   - 80% 胜任区阶梯算法（连对 3 题温和升档，连错 2 题立即降档保护信心，连错 3 题自动弹出呼吸冷静舱）
+   - 狂点躁动监测（1 秒内高频点击 ≥5 次自动触发 4-4-4 呼吸引导冷静舱）
+   - 主动冷静奖励「情绪觉察徽章」
+4. **家长专享看板（PIN 码隔离）**：
+   - 查看反应时变异性（RT-SD）、冲动误触率、情绪触发洞察
+   - 支持用 `[[陷阱词]]` 语法一键导入孩子平时的审题错题
+
+---
+
+## VPS + Docker 一键部署
+
+### 前置要求
+- 一台 Linux VPS（推荐 **2 vCPU / 2GB RAM** 及以上）
+- 已安装 Docker 和 Docker Compose 插件
+
+### 方式一：直接拉取 GitHub Container Registry 预编译镜像（推荐，支持 x86_64 与 ARM64）
+无需在 VPS 上编译前后端，直接拉取 GitHub Actions 自动构建的多架构镜像：
+```bash
+git clone https://github.com/sagehere/focuslab.git
+cd focuslab
+cp .env.example .env
+# 编辑 .env 修改 POSTGRES_PASSWORD、PARENT_PIN；若绑域名自动开启 HTTPS，将 SITE_ADDRESS 改为你的域名
+nano .env
+docker compose -f docker-compose.ghcr.yml up -d
+```
+
+### 方式二：在 VPS 上本地构建启动
+```bash
+cp .env.example .env
+nano .env
+docker compose up -d --build
+docker compose ps
+```
+
+启动完成后：
+- 通过 `http://<你的VPS公网IP>` 或 `https://<你的域名>` 访问。
+- 平板端（iPad / 安卓平板）可在浏览器菜单选择**“添加到主屏幕”**，以 PWA 全屏无干扰模式运行。
+- 家长看板默认 PIN 码为 `1234`（可在 `.env` 的 `PARENT_PIN` 中修改）。
+
+### 数据备份（PostgreSQL）
+```bash
+docker compose exec db pg_dump -U focuslab focuslab > backup_$(date +%F).sql
+```
+
+---
+
+## 本地开发运行
+```bash
+# 后端
+cd backend
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+uvicorn app.main:app --reload --port 8000
+
+# 前端（另开终端）
+cd frontend
+npm install
+npm run dev
+```

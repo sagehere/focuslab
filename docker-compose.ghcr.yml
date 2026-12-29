@@ -1,0 +1,51 @@
+services:
+  web:
+    image: ghcr.io/sagehere/focuslab-web:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+
+  api:
+    image: ghcr.io/sagehere/focuslab-api:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-focuslab}:${POSTGRES_PASSWORD:-focuslab_secret}@db:5432/${POSTGRES_DB:-focuslab}
+      PARENT_PIN: ${PARENT_PIN:-1234}
+      CORS_ORIGINS: "*"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/health"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-focuslab}
+      POSTGRES_USER: ${POSTGRES_USER:-focuslab}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-focuslab_secret}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-focuslab} -d ${POSTGRES_DB:-focuslab}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  pg_data:
+  caddy_data:
+  caddy_config:

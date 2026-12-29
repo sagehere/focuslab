@@ -1,0 +1,16 @@
+# Dependencies & virtualenvs
+node_modules/
+**/node_modules/
+.venv/
+**/.venv/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Build outputs & local state
+frontend/dist/
+*.tsbuildinfo
+*.db
+.env
+.DS_Store

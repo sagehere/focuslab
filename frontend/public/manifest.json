@@ -1,0 +1,10 @@
+{
+  "name": "静思实验室 FocusLab",
+  "short_name": "FocusLab",
+  "description": "7-16 岁前额叶执行功能与学习专注力训练系统",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8f6f1",
+  "theme_color": "#2d6a5f",
+  "orientation": "any"
+}
