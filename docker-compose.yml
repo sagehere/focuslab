@@ -5,13 +5,9 @@ services:
       dockerfile: deploy/Dockerfile.web
     restart: unless-stopped
     ports:
-      - "80:80"
-      - "443:443"
+      - "${WEB_PORT:-8080}:80"
     environment:
-      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
-    volumes:
-      - caddy_data:/data
-      - caddy_config:/config
+      SITE_ADDRESS: ":80"
     depends_on:
       api:
         condition: service_healthy
@@ -51,5 +47,3 @@ services:
 
 volumes:
   pg_data:
-  caddy_data:
-  caddy_config:

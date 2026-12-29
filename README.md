@@ -29,15 +29,22 @@
 - 已安装 Docker 和 Docker Compose 插件
 
 ### 方式一：直接拉取 GitHub Container Registry 预编译镜像（推荐，支持 x86_64 与 ARM64）
-无需在 VPS 上编译前后端，直接拉取 GitHub Actions 自动构建的多架构镜像：
+无需在 VPS 上编译前后端，默认映射宿主机 `8080` 端口，**不会与 Nginx Proxy Manager（NPM）占用的 80/443 端口冲突**：
 ```bash
 git clone https://github.com/sagehere/focuslab.git
 cd focuslab
 cp .env.example .env
-# 编辑 .env 修改 POSTGRES_PASSWORD、PARENT_PIN；若绑域名自动开启 HTTPS，将 SITE_ADDRESS 改为你的域名
+# 编辑 .env 修改 POSTGRES_PASSWORD、PARENT_PIN 和 WEB_PORT（默认 8080）
 nano .env
 docker compose -f docker-compose.ghcr.yml up -d
 ```
+
+在 **Nginx Proxy Manager (NPM)** 中新增一个 **Proxy Host**：
+- **Domain Names**：你的域名（如 `focus.yourdomain.com`）
+- **Scheme**：`http`
+- **Forward Hostname / IP**：VPS 内网 IP（或 Docker 网关 IP，如 `172.17.0.1`）
+- **Forward Port**：`8080`（与 `.env` 中的 `WEB_PORT` 一致）
+- **SSL**：在 NPM 中正常勾选申请 Let's Encrypt 证书并开启 Force SSL
 
 ### 方式二：在 VPS 上本地构建启动
 ```bash
@@ -48,7 +55,7 @@ docker compose ps
 ```
 
 启动完成后：
-- 通过 `http://<你的VPS公网IP>` 或 `https://<你的域名>` 访问。
+- 通过 NPM 配置的域名访问（或直接 `http://<VPS公网IP>:8080` 测试）。
 - 平板端（iPad / 安卓平板）可在浏览器菜单选择**“添加到主屏幕”**，以 PWA 全屏无干扰模式运行。
 - 家长看板默认 PIN 码为 `1234`（可在 `.env` 的 `PARENT_PIN` 中修改）。
 
