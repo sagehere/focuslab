@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { useGuardrail } from '../hooks/useGuardrail';
-import type { ChildProfile, DailyPlanStep, SessionSummary } from '../types';
+import type { BrakeScenario, ChildProfile, DailyPlanStep, SessionSummary } from '../types';
 import { sound } from '../utils/sound';
 import { BreathingModal } from './BreathingModal';
 
@@ -20,6 +20,9 @@ export function BrakeModule({ profile, planStep, onComplete, onExit }: BrakeModu
   const [difficulty, setDifficulty] = useState(2);
   const [trialIndex, setTrialIndex] = useState(0);
   const [orbState, setOrbState] = useState<OrbState>('idle');
+  const [orbCue, setOrbCue] = useState<string>('');
+  const [scenarios, setScenarios] = useState<BrakeScenario[]>([]);
+  const [selectedScenarioId, setSelectedScenarioId] = useState<number | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [started, setStarted] = useState(false);
 
@@ -29,6 +32,18 @@ export function BrakeModule({ profile, planStep, onComplete, onExit }: BrakeModu
   const respondedRef = useRef<boolean>(false);
   const isStopTrialRef = useRef<boolean>(false);
   const timersRef = useRef<number[]>([]);
+
+  const activeScenario = scenarios.find((s) => s.id === selectedScenarioId) || null;
+  const activeScenarioRef = useRef<BrakeScenario | null>(null);
+  activeScenarioRef.current = activeScenario;
+
+  useEffect(() => {
+    const ageGroup = profile.age <= 10 ? 'junior' : 'senior';
+    api
+      .getBrakeScenarios(profile.id, ageGroup)
+      .then((list) => setScenarios(list))
+      .catch(() => {});
+  }, [profile.age, profile.id]);
 
   const clearTimers = useCallback(() => {
     timersRef.current.forEach((id) => window.clearTimeout(id));
@@ -63,26 +78,43 @@ export function BrakeModule({ profile, planStep, onComplete, onExit }: BrakeModu
         return;
       }
 
+      const sc = activeScenarioRef.current;
       setTrialIndex(nextIdx);
       setOrbState('wait');
+      setOrbCue('');
       respondedRef.current = false;
 
-      // 30% Stop-Signal / No-Go trials
-      const willBeStop = Math.random() < 0.32;
+      // Stop-Signal / No-Go ratio (bounded by AI scenario or scientific 0.32 default)
+      const stopRatio = sc ? sc.stop_ratio : 0.32;
+      const willBeStop = Math.random() < stopRatio;
       isStopTrialRef.current = willBeStop;
 
       const waitDelay = 700 + Math.random() * 800;
-      const responseWindow = Math.max(950, 1750 - diff * 160);
-      // For Stop-Signal: initially flashes GO then switches to STOP after SSD
-      const ssd = Math.max(160, 320 - diff * 30);
+      const responseWindow = sc
+        ? Math.max(1000, Math.min(1950, sc.response_window_ms - (diff - sc.difficulty) * 90))
+        : Math.max(950, 1750 - diff * 160);
+      const ssd = sc
+        ? Math.max(150, Math.min(350, sc.ssd_ms - (diff - sc.difficulty) * 20))
+        : Math.max(160, 320 - diff * 30);
+
+      const pickGoCue = () =>
+        sc && sc.go_cues.length > 0
+          ? sc.go_cues[Math.floor(Math.random() * sc.go_cues.length)]
+          : '点！';
+      const pickStopCue = () =>
+        sc && sc.stop_cues.length > 0
+          ? sc.stop_cues[Math.floor(Math.random() * sc.stop_cues.length)]
+          : '刹住！';
 
       const t1 = window.setTimeout(() => {
         stimulusTimeRef.current = performance.now();
+        setOrbCue(pickGoCue());
         setOrbState('go');
 
         if (willBeStop) {
           const tStop = window.setTimeout(() => {
             if (!respondedRef.current) {
+              setOrbCue(pickStopCue());
               setOrbState('stop');
               sound.stopCue();
             }
@@ -102,7 +134,7 @@ export function BrakeModule({ profile, planStep, onComplete, onExit }: BrakeModu
               difficulty: diff,
               is_correct: true,
               is_impulsive_error: false,
-              meta: { type: 'stop_success' },
+              meta: { type: 'stop_success', ai_scenario_id: sc?.id },
             });
             setDifficulty(res.next_difficulty);
             setFeedback({ ok: true, text: '刹住车了！非常稳的冲动控制。' });
@@ -256,26 +288,74 @@ export function BrakeModule({ profile, planStep, onComplete, onExit }: BrakeModu
       <div className="arena-stage">
         {!started ? (
           <>
-            <p style={{ maxWidth: '520px', fontSize: '1.02rem' }}>
-              看到<strong>青绿色信号</strong>时快速点击圆球（或按空格键）；
-              <br />
-              但如果它突然变成<strong>红色并响起提示音</strong>，必须立刻<strong>刹住手不要点</strong>！
-            </p>
+            {scenarios.length > 0 && (
+              <div className="panel-subtle" style={{ width: '100%', maxWidth: '580px', textAlign: 'left' }}>
+                <div style={{ fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.45rem' }}>
+                  选择本轮刹停方案（含家长发布的 AI 主题方案）：
+                </div>
+                <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${selectedScenarioId === null ? 'btn-primary' : ''}`}
+                    onClick={() => setSelectedScenarioId(null)}
+                  >
+                    经典红绿灯模式
+                  </button>
+                  {scenarios.map((sc) => (
+                    <button
+                      key={sc.id}
+                      type="button"
+                      className={`btn btn-sm ${selectedScenarioId === sc.id ? 'btn-primary' : ''}`}
+                      onClick={() => setSelectedScenarioId(sc.id)}
+                    >
+                      {sc.title}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {activeScenario ? (
+              <div style={{ maxWidth: '540px', display: 'grid', gap: '0.45rem' }}>
+                <span className="tag tag-success" style={{ justifySelf: 'center' }}>
+                  AI 主题刹停方案 · {activeScenario.title}
+                </span>
+                <p style={{ fontSize: '1.02rem', margin: 0 }}>{activeScenario.rule_summary}</p>
+                {activeScenario.coaching_tip && (
+                  <p className="muted" style={{ fontSize: '0.88rem', margin: 0 }}>
+                    稳态提示：{activeScenario.coaching_tip}
+                  </p>
+                )}
+              </div>
+            ) : (
+              <p style={{ maxWidth: '520px', fontSize: '1.02rem' }}>
+                看到<strong>青绿色信号</strong>时快速点击圆球（或按空格键）；
+                <br />
+                但如果它突然变成<strong>红色并响起提示音</strong>，必须立刻<strong>刹住手不要点</strong>！
+              </p>
+            )}
+
             <button id="btn-brake-start" className="btn btn-primary btn-lg" onClick={handleStart}>
               准备好了，开始热身
             </button>
           </>
         ) : (
           <>
+            {activeScenario && (
+              <span className="tag tag-success">
+                {activeScenario.title} · {orbState === 'stop' ? activeScenario.stop_label : activeScenario.go_label}
+              </span>
+            )}
             <button
               id="btn-brake-orb"
               type="button"
               className={`stimulus-orb stimulus-${orbState}`}
               onClick={handleOrbClick}
+              style={{ fontSize: orbCue.length > 4 ? '1.35rem' : undefined, padding: '0 0.75rem' }}
             >
               {orbState === 'wait' && '等待...'}
-              {orbState === 'go' && '点！'}
-              {orbState === 'stop' && '刹住！'}
+              {orbState === 'go' && (orbCue || '点！')}
+              {orbState === 'stop' && (orbCue || '刹住！')}
             </button>
             <p className="muted" style={{ fontSize: '0.85rem', margin: 0 }}>
               支持点击圆球或按键盘空格键

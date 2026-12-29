@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.database import AsyncSessionLocal, Base, engine
-from app.routers import parent, plans, profiles, recitation, training
+from app.routers import ai, parent, plans, profiles, recitation, training
 from app.seed import seed_initial_data
 
 
@@ -34,6 +34,7 @@ app.include_router(training.router)
 app.include_router(recitation.router)
 app.include_router(parent.router)
 app.include_router(plans.router)
+app.include_router(ai.router)
 
 
 @app.get("/api/health")

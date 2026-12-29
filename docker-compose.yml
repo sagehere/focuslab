@@ -21,6 +21,14 @@ services:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-focuslab}:${POSTGRES_PASSWORD:-focuslab_secret}@db:5432/${POSTGRES_DB:-focuslab}
       PARENT_PIN: ${PARENT_PIN:-1234}
       CORS_ORIGINS: "*"
+      AI_ENABLED: ${AI_ENABLED:-false}
+      AI_PROVIDER_NAME: ${AI_PROVIDER_NAME:-OpenAI 兼容服务}
+      AI_BASE_URL: ${AI_BASE_URL:-https://api.openai.com/v1}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-gpt-4o-mini}
+      AI_TEMPERATURE: ${AI_TEMPERATURE:-0.7}
+      AI_TIMEOUT_SECONDS: ${AI_TIMEOUT_SECONDS:-60}
+      AI_MAX_TOKENS: ${AI_MAX_TOKENS:-2800}
     depends_on:
       db:
         condition: service_healthy

@@ -187,3 +187,106 @@ class DailyPlanCheckin(Base):
     completed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     step: Mapped["DailyPlanStep"] = relationship(back_populates="checkins")
+
+
+# ---------- AI Exercise Generation Models ----------
+
+
+class AIServiceConfig(Base):
+    __tablename__ = "ai_service_configs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    provider_name: Mapped[str] = mapped_column(String(80), nullable=False, default="OpenAI 兼容服务")
+    base_url: Mapped[str] = mapped_column(String(255), nullable=False, default="https://api.openai.com/v1")
+    api_key: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    model: Mapped[str] = mapped_column(String(120), nullable=False, default="gpt-4o-mini")
+    temperature: Mapped[float] = mapped_column(Float, nullable=False, default=0.7)
+    timeout_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=60)
+    max_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=2800)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class AIGenerationBatch(Base):
+    __tablename__ = "ai_generation_batches"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    profile_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("child_profiles.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    # reading | recitation | math_switch | brake
+    module: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    # junior (7-10) | senior (11-16)
+    age_group: Mapped[str] = mapped_column(String(16), nullable=False, default="junior")
+    subject: Mapped[str] = mapped_column(String(32), nullable=False, default="数学")
+    topic: Mapped[str] = mapped_column(String(160), nullable=False, default="")
+    difficulty: Mapped[int] = mapped_column(Integer, nullable=False, default=2)
+    requested_count: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
+    generated_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    provider_model: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+    prompt_version: Mapped[str] = mapped_column(String(32), nullable=False, default="v1.0")
+    diagnostic_context_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    user_instruction: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    # draft | partially_published | published | archived | failed
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="draft")
+    error_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    latency_ms: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    prompt_tokens: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    completion_tokens: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    items: Mapped[list["AIGeneratedExercise"]] = relationship(
+        back_populates="batch",
+        cascade="all, delete-orphan",
+        order_by="AIGeneratedExercise.id.asc()",
+    )
+
+
+class AIGeneratedExercise(Base):
+    __tablename__ = "ai_generated_exercises"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    batch_id: Mapped[int] = mapped_column(
+        ForeignKey("ai_generation_batches.id", ondelete="CASCADE"), index=True
+    )
+    profile_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("child_profiles.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    # reading | recitation | math_switch | brake
+    module: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    age_group: Mapped[str] = mapped_column(String(16), nullable=False, default="junior", index=True)
+    subject: Mapped[str] = mapped_column(String(32), nullable=False, default="数学")
+    difficulty: Mapped[int] = mapped_column(Integer, nullable=False, default=2)
+    title: Mapped[str] = mapped_column(String(140), nullable=False)
+    tags_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    payload_json: Mapped[str] = mapped_column(Text, nullable=False)
+    validation_notes_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    # draft | published | rejected | archived
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="draft", index=True)
+    # reading_question | recitation_item | math_switch_pool | brake_scenario_pool
+    published_target_type: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    published_target_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    published_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    batch: Mapped["AIGenerationBatch"] = relationship(back_populates="items")
+
+
+class AILearnerAnalysis(Base):
+    __tablename__ = "ai_learner_analyses"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    profile_id: Mapped[int] = mapped_column(
+        ForeignKey("child_profiles.id", ondelete="CASCADE"), index=True
+    )
+    window_days: Mapped[int] = mapped_column(Integer, nullable=False, default=30)
+    provider_model: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+    prompt_version: Mapped[str] = mapped_column(String(32), nullable=False, default="v1.0")
+    parent_focus_note: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    metrics_snapshot_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    analysis_json: Mapped[str] = mapped_column(Text, nullable=False)
+    latency_ms: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    prompt_tokens: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    completion_tokens: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+

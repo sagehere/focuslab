@@ -1,7 +1,18 @@
 import type {
+  AIAnalysisPromptPreview,
+  AIConnectionTestResult,
+  AIGeneratedExercise,
+  AIGenerationBatch,
+  AILearnerAnalysis,
+  AIModuleTemplate,
+  AIPromptPreview,
+  AIPublishResponse,
+  AIServiceConfig,
+  BrakeScenario,
   ChildProfile,
   DailyPlan,
   DailyPlanStepDraft,
+  MathSwitchExercise,
   ModuleType,
   MoodType,
   ParentDashboardData,
@@ -138,8 +149,8 @@ export const api = {
       body: JSON.stringify({ pin }),
     }),
 
-  getParentDashboard: (profileId: number, pin: string) =>
-    request<ParentDashboardData>(`/api/parent/dashboard/${profileId}`, {
+  getParentDashboard: (profileId: number, pin: string, days = 30) =>
+    request<ParentDashboardData>(`/api/parent/dashboard/${profileId}?days=${days}`, {
       headers: { 'X-Parent-Pin': pin },
     }),
 
@@ -213,5 +224,186 @@ export const api = {
         ...payload,
         plan_date: payload.plan_date || getLocalDateString(),
       }),
+    }),
+
+  // ---------- Child AI Exercise Pools ----------
+
+  getMathExercises: (profileId: number, ageGroup: 'junior' | 'senior') =>
+    request<MathSwitchExercise[]>(
+      `/api/training/math-exercises?profile_id=${profileId}&age_group=${ageGroup}`,
+    ),
+
+  getBrakeScenarios: (profileId: number, ageGroup: 'junior' | 'senior') =>
+    request<BrakeScenario[]>(
+      `/api/training/brake-scenarios?profile_id=${profileId}&age_group=${ageGroup}`,
+    ),
+
+  // ---------- Parent AI Studio APIs ----------
+
+  getAIConfig: (pin: string) =>
+    request<AIServiceConfig>('/api/ai/config', {
+      headers: { 'X-Parent-Pin': pin },
+    }),
+
+  updateAIConfig: (
+    pin: string,
+    payload: {
+      enabled: boolean;
+      provider_name: string;
+      base_url: string;
+      api_key?: string;
+      clear_api_key?: boolean;
+      model: string;
+      temperature: number;
+      timeout_seconds: number;
+      max_tokens: number;
+    },
+  ) =>
+    request<AIServiceConfig>('/api/ai/config', {
+      method: 'PUT',
+      headers: { 'X-Parent-Pin': pin },
+      body: JSON.stringify(payload),
+    }),
+
+  testAIConfig: (
+    pin: string,
+    payload: {
+      base_url?: string;
+      api_key?: string;
+      model?: string;
+      timeout_seconds?: number;
+    },
+  ) =>
+    request<AIConnectionTestResult>('/api/ai/config/test', {
+      method: 'POST',
+      headers: { 'X-Parent-Pin': pin },
+      body: JSON.stringify(payload),
+    }),
+
+  listAITemplates: (pin: string) =>
+    request<AIModuleTemplate[]>('/api/ai/templates', {
+      headers: { 'X-Parent-Pin': pin },
+    }),
+
+  previewAIPrompt: (
+    pin: string,
+    payload: {
+      profile_id?: number;
+      module: ModuleType;
+      age_group?: 'junior' | 'senior';
+      subject: string;
+      topic: string;
+      difficulty: number;
+      count: number;
+      user_instruction: string;
+      use_diagnostic_context: boolean;
+    },
+  ) =>
+    request<AIPromptPreview>('/api/ai/prompts/preview', {
+      method: 'POST',
+      headers: { 'X-Parent-Pin': pin },
+      body: JSON.stringify(payload),
+    }),
+
+  generateAIExercises: (
+    pin: string,
+    payload: {
+      profile_id?: number;
+      module: ModuleType;
+      age_group?: 'junior' | 'senior';
+      subject: string;
+      topic: string;
+      difficulty: number;
+      count: number;
+      user_instruction: string;
+      use_diagnostic_context: boolean;
+      auto_publish?: boolean;
+    },
+  ) =>
+    request<AIGenerationBatch>('/api/ai/generate', {
+      method: 'POST',
+      headers: { 'X-Parent-Pin': pin },
+      body: JSON.stringify(payload),
+    }),
+
+  listAIBatches: (pin: string, profileId?: number) => {
+    const qs = profileId ? `?profile_id=${profileId}` : '';
+    return request<AIGenerationBatch[]>(`/api/ai/batches${qs}`, {
+      headers: { 'X-Parent-Pin': pin },
+    });
+  },
+
+  updateAIExercise: (
+    pin: string,
+    exerciseId: number,
+    payload: {
+      title?: string;
+      subject?: string;
+      difficulty?: number;
+      tags?: string[];
+      payload: Record<string, unknown>;
+    },
+  ) =>
+    request<AIGeneratedExercise>(`/api/ai/exercises/${exerciseId}`, {
+      method: 'PUT',
+      headers: { 'X-Parent-Pin': pin },
+      body: JSON.stringify(payload),
+    }),
+
+  setAIExerciseStatus: (
+    pin: string,
+    exerciseId: number,
+    status: 'draft' | 'rejected' | 'archived',
+  ) =>
+    request<AIGeneratedExercise>(`/api/ai/exercises/${exerciseId}/status`, {
+      method: 'POST',
+      headers: { 'X-Parent-Pin': pin },
+      body: JSON.stringify({ status }),
+    }),
+
+  publishAIBatch: (pin: string, batchId: number, exerciseIds?: number[]) =>
+    request<AIPublishResponse>(`/api/ai/batches/${batchId}/publish`, {
+      method: 'POST',
+      headers: { 'X-Parent-Pin': pin },
+      body: JSON.stringify({ exercise_ids: exerciseIds ?? null }),
+    }),
+
+  deleteAIExercise: (pin: string, exerciseId: number) =>
+    request<void>(`/api/ai/exercises/${exerciseId}`, {
+      method: 'DELETE',
+      headers: { 'X-Parent-Pin': pin },
+    }),
+
+  // ---------- AI Learner Performance Analysis ----------
+
+  previewAIAnalysisPrompt: (
+    pin: string,
+    payload: { profile_id: number; window_days: number; parent_focus_note: string },
+  ) =>
+    request<AIAnalysisPromptPreview>('/api/ai/analysis/preview', {
+      method: 'POST',
+      headers: { 'X-Parent-Pin': pin },
+      body: JSON.stringify(payload),
+    }),
+
+  generateAIAnalysis: (
+    pin: string,
+    payload: { profile_id: number; window_days: number; parent_focus_note: string },
+  ) =>
+    request<AILearnerAnalysis>('/api/ai/analysis/generate', {
+      method: 'POST',
+      headers: { 'X-Parent-Pin': pin },
+      body: JSON.stringify(payload),
+    }),
+
+  listAIAnalyses: (pin: string, profileId: number) =>
+    request<AILearnerAnalysis[]>(`/api/ai/analysis/${profileId}`, {
+      headers: { 'X-Parent-Pin': pin },
+    }),
+
+  deleteAIAnalysis: (pin: string, analysisId: number) =>
+    request<void>(`/api/ai/analysis/${analysisId}`, {
+      method: 'DELETE',
+      headers: { 'X-Parent-Pin': pin },
     }),
 };

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
 import type {
+  AIAnalysisPlanRecommendation,
   ChildProfile,
   DailyPlan,
   DailyPlanStepDraft,
@@ -12,6 +13,7 @@ import type {
 interface DailyPlanEditorProps {
   profile: ChildProfile;
   plan: DailyPlan;
+  aiDraftPlan?: AIAnalysisPlanRecommendation | null;
   onSaved: (updated: DailyPlan) => void;
   onCancel: () => void;
 }
@@ -108,24 +110,40 @@ const MODULE_SHORT: Record<ModuleType, string> = {
   recitation: '记忆',
 };
 
-export function DailyPlanEditor({ profile, plan, onSaved, onCancel }: DailyPlanEditorProps) {
+export function DailyPlanEditor({
+  profile,
+  plan,
+  aiDraftPlan,
+  onSaved,
+  onCancel,
+}: DailyPlanEditorProps) {
   const [presets, setPresets] = useState<PlanPreset[]>([]);
-  const [title, setTitle] = useState(plan.title);
-  const [presetKey, setPresetKey] = useState(plan.preset_key);
-  const [preferredTime, setPreferredTime] = useState(plan.preferred_time);
-  const [activeDays, setActiveDays] = useState<number[]>(plan.active_days);
-  const [scienceNote, setScienceNote] = useState(plan.science_note);
+  const [title, setTitle] = useState(aiDraftPlan?.title || plan.title);
+  const [presetKey, setPresetKey] = useState(aiDraftPlan?.recommended_preset_key || plan.preset_key);
+  const [preferredTime, setPreferredTime] = useState(aiDraftPlan?.preferred_time || plan.preferred_time);
+  const [activeDays, setActiveDays] = useState<number[]>(aiDraftPlan?.active_days || plan.active_days);
+  const [scienceNote, setScienceNote] = useState(aiDraftPlan?.science_note || plan.science_note);
   const [steps, setSteps] = useState<DailyPlanStepDraft[]>(() =>
-    plan.steps.map((s) => ({
-      id: s.id,
-      module: s.module,
-      phase: s.phase,
-      title: s.title,
-      target_minutes: s.target_minutes,
-      target_trials: s.target_trials,
-      note: s.note,
-      enabled: s.enabled,
-    })),
+    aiDraftPlan
+      ? aiDraftPlan.steps.map((s) => ({
+          module: s.module,
+          phase: s.phase,
+          title: s.title,
+          target_minutes: s.target_minutes,
+          target_trials: s.target_trials,
+          note: s.note,
+          enabled: s.enabled,
+        }))
+      : plan.steps.map((s) => ({
+          id: s.id,
+          module: s.module,
+          phase: s.phase,
+          title: s.title,
+          target_minutes: s.target_minutes,
+          target_trials: s.target_trials,
+          note: s.note,
+          enabled: s.enabled,
+        })),
   );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);

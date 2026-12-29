@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { useGuardrail } from '../hooks/useGuardrail';
-import type { ChildProfile, DailyPlanStep, SessionSummary } from '../types';
+import type { ChildProfile, DailyPlanStep, MathSwitchExercise, SessionSummary } from '../types';
 import { sound } from '../utils/sound';
 import { BreathingModal } from './BreathingModal';
 
@@ -21,6 +21,23 @@ interface MathTask {
   answer: number;
   choices: number[];
   switchedFromPrev: boolean;
+  aiExerciseId?: number;
+  trapType?: string;
+  hint?: string;
+}
+
+function fromAIExercise(ex: MathSwitchExercise, prevOp: Op | null): MathTask {
+  return {
+    a: ex.a,
+    b: ex.b,
+    op: ex.op,
+    answer: ex.answer,
+    choices: ex.choices,
+    switchedFromPrev: prevOp !== null ? prevOp !== ex.op : ex.switched_from_prev,
+    aiExerciseId: ex.id,
+    trapType: ex.trap_type,
+    hint: ex.hint,
+  };
 }
 
 function generateMathTask(difficulty: number, age: number, prevOp: Op | null): MathTask {
@@ -73,22 +90,44 @@ export function MathSwitchModule({ profile, planStep, onComplete, onExit }: Math
   const [difficulty, setDifficulty] = useState(2);
   const [trialIndex, setTrialIndex] = useState(1);
   const [task, setTask] = useState<MathTask | null>(null);
+  const [aiPoolCount, setAiPoolCount] = useState(0);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [locked, setLocked] = useState(false);
 
   const guardrail = useGuardrail();
   const sessionStartRef = useRef<number>(Date.now());
   const trialStartRef = useRef<number>(performance.now());
+  const aiPoolRef = useRef<MathSwitchExercise[]>([]);
+  const aiCursorRef = useRef<number>(0);
+
+  const nextTask = useCallback(
+    (diff: number, prevOp: Op | null): MathTask => {
+      if (aiCursorRef.current < aiPoolRef.current.length) {
+        const picked = aiPoolRef.current[aiCursorRef.current];
+        aiCursorRef.current += 1;
+        return fromAIExercise(picked, prevOp);
+      }
+      return generateMathTask(diff, profile.age, prevOp);
+    },
+    [profile.age],
+  );
 
   useEffect(() => {
-    api.startSession(profile.id, 'math_switch').then((sess) => {
+    const ageGroup = profile.age <= 10 ? 'junior' : 'senior';
+    Promise.all([
+      api.startSession(profile.id, 'math_switch'),
+      api.getMathExercises(profile.id, ageGroup).catch(() => []),
+    ]).then(([sess, pool]) => {
+      aiPoolRef.current = pool;
+      aiCursorRef.current = 0;
+      setAiPoolCount(pool.length);
       setSessionId(sess.session_id);
       setDifficulty(sess.recommended_difficulty);
-      setTask(generateMathTask(sess.recommended_difficulty, profile.age, null));
+      setTask(nextTask(sess.recommended_difficulty, null));
       sessionStartRef.current = Date.now();
       trialStartRef.current = performance.now();
     });
-  }, [profile.age, profile.id]);
+  }, [nextTask, profile.age, profile.id]);
 
   const finish = useCallback(
     async (sid: number, finalDiff: number) => {
@@ -126,7 +165,12 @@ export function MathSwitchModule({ profile, planStep, onComplete, onExit }: Math
       is_correct: isCorrect,
       is_impulsive_error: signInertia || rt < 550,
       reaction_time_ms: rt,
-      meta: { op: task.op, switched: task.switchedFromPrev, sign_inertia: signInertia },
+      meta: {
+        op: task.op,
+        switched: task.switchedFromPrev,
+        sign_inertia: signInertia,
+        ai_exercise_id: task.aiExerciseId,
+      },
     });
 
     setDifficulty(res.next_difficulty);
@@ -135,8 +179,8 @@ export function MathSwitchModule({ profile, planStep, onComplete, onExit }: Math
       text: isCorrect
         ? `稳稳算对 (${rt}ms) · ${res.encouragement}`
         : signInertia
-          ? `抓到一个“惯性看错符号”小坑！这道题是「${task.op}」，正确答案是 ${task.answer}。`
-          : `差点就对了，正确答案是 ${task.answer}。看清颜色和符号再来！`,
+          ? `抓到一个“惯性看错符号”小坑！这道题是「${task.op}」，正确答案是 ${task.answer}。${task.hint ? ` ${task.hint}` : ''}`
+          : `差点就对了，正确答案是 ${task.answer}。${task.hint || '看清颜色和符号再来！'}`,
     });
 
     if (res.suggest_calm_break) {
@@ -148,11 +192,11 @@ export function MathSwitchModule({ profile, planStep, onComplete, onExit }: Math
         finish(sessionId, res.next_difficulty);
       } else {
         setTrialIndex((i) => i + 1);
-        setTask(generateMathTask(res.next_difficulty, profile.age, task.op));
+        setTask(nextTask(res.next_difficulty, task.op));
         trialStartRef.current = performance.now();
         setLocked(false);
       }
-    }, isCorrect ? 650 : 1200);
+    }, isCorrect ? 650 : 1300);
   };
 
   const opClass = task?.op === '+' ? 'op-add' : task?.op === '-' ? 'op-sub' : 'op-mul';
@@ -164,6 +208,11 @@ export function MathSwitchModule({ profile, planStep, onComplete, onExit }: Math
           <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
             <span className="tag">稳算舱 · 符号高频切换</span>
             {planStep && <span className="tag tag-amber">{planStep.phase_label}</span>}
+            {aiPoolCount > 0 && (
+              <span className="tag tag-success">
+                {task?.aiExerciseId ? 'AI 靶向定制题' : `含 ${aiPoolCount} 道 AI 定制题`}
+              </span>
+            )}
           </div>
           <h2 style={{ marginTop: '0.35rem' }}>
             先看符号，再动脑 ({trialIndex}/{totalTrials})

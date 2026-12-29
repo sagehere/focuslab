@@ -1,15 +1,24 @@
 import json
 from datetime import datetime, timezone
+from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import desc, select
+from sqlalchemy import desc, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adaptive import compute_next_difficulty, compute_rt_stats
 from app.database import get_db
-from app.models import ChildProfile, ReadingQuestion, TrainingSession, TrialLog
+from app.models import (
+    AIGeneratedExercise,
+    ChildProfile,
+    ReadingQuestion,
+    TrainingSession,
+    TrialLog,
+)
 from app.routers.plans import record_plan_step_completion
 from app.schemas import (
+    BrakeScenarioOut,
+    MathSwitchExerciseOut,
     ReadingQuestionOut,
     ReadingSegment,
     SessionEndRequest,
@@ -199,7 +208,7 @@ async def get_reading_questions(
     res = await db.execute(
         select(ReadingQuestion)
         .where(ReadingQuestion.age_group == age_group)
-        .order_by(ReadingQuestion.is_custom.desc(), ReadingQuestion.difficulty.asc(), ReadingQuestion.id.asc())
+        .order_by(ReadingQuestion.is_custom.desc(), ReadingQuestion.id.desc())
     )
     rows = res.scalars().all()
     out: list[ReadingQuestionOut] = []
@@ -218,6 +227,94 @@ async def get_reading_questions(
                 explanation=r.explanation,
                 lock_seconds=r.lock_seconds,
                 is_custom=r.is_custom,
+            )
+        )
+    return out
+
+
+@router.get("/math-exercises", response_model=list[MathSwitchExerciseOut])
+async def get_math_exercises(
+    age_group: str = Query(default="junior", pattern="^(junior|senior)$"),
+    profile_id: Optional[int] = Query(default=None),
+    limit: int = Query(default=24, ge=1, le=50),
+    db: AsyncSession = Depends(get_db),
+):
+    stmt = select(AIGeneratedExercise).where(
+        AIGeneratedExercise.module == "math_switch",
+        AIGeneratedExercise.status == "published",
+        AIGeneratedExercise.age_group == age_group,
+    )
+    if profile_id is not None:
+        stmt = stmt.where(
+            or_(
+                AIGeneratedExercise.profile_id == profile_id,
+                AIGeneratedExercise.profile_id.is_(None),
+            )
+        )
+    stmt = stmt.order_by(desc(AIGeneratedExercise.published_at), desc(AIGeneratedExercise.id)).limit(limit)
+    res = await db.execute(stmt)
+    out: list[MathSwitchExerciseOut] = []
+    for row in res.scalars().all():
+        p = json.loads(row.payload_json)
+        out.append(
+            MathSwitchExerciseOut(
+                id=row.id,
+                title=row.title,
+                subject=row.subject,
+                difficulty=row.difficulty,
+                a=int(p["a"]),
+                b=int(p["b"]),
+                op=str(p["op"]),
+                answer=int(p["answer"]),
+                choices=[int(c) for c in p["choices"]],
+                switched_from_prev=bool(p.get("switched_from_prev", False)),
+                trap_type=str(p.get("trap_type", "")),
+                hint=str(p.get("hint", "")),
+                tags=json.loads(row.tags_json or "[]"),
+            )
+        )
+    return out
+
+
+@router.get("/brake-scenarios", response_model=list[BrakeScenarioOut])
+async def get_brake_scenarios(
+    age_group: str = Query(default="junior", pattern="^(junior|senior)$"),
+    profile_id: Optional[int] = Query(default=None),
+    limit: int = Query(default=12, ge=1, le=30),
+    db: AsyncSession = Depends(get_db),
+):
+    stmt = select(AIGeneratedExercise).where(
+        AIGeneratedExercise.module == "brake",
+        AIGeneratedExercise.status == "published",
+        AIGeneratedExercise.age_group == age_group,
+    )
+    if profile_id is not None:
+        stmt = stmt.where(
+            or_(
+                AIGeneratedExercise.profile_id == profile_id,
+                AIGeneratedExercise.profile_id.is_(None),
+            )
+        )
+    stmt = stmt.order_by(desc(AIGeneratedExercise.published_at), desc(AIGeneratedExercise.id)).limit(limit)
+    res = await db.execute(stmt)
+    out: list[BrakeScenarioOut] = []
+    for row in res.scalars().all():
+        p = json.loads(row.payload_json)
+        out.append(
+            BrakeScenarioOut(
+                id=row.id,
+                title=str(p.get("title") or row.title),
+                difficulty=row.difficulty,
+                rule_summary=str(p.get("rule_summary", "")),
+                go_label=str(p.get("go_label", "放行 · 快点！")),
+                stop_label=str(p.get("stop_label", "红灯 · 刹住！")),
+                go_cues=list(p.get("go_cues", [])),
+                stop_cues=list(p.get("stop_cues", [])),
+                stop_ratio=float(p.get("stop_ratio", 0.32)),
+                ssd_ms=int(p.get("ssd_ms", 240)),
+                response_window_ms=int(p.get("response_window_ms", 1450)),
+                coaching_tip=str(p.get("coaching_tip", "")),
+                tags=json.loads(row.tags_json or "[]"),
             )
         )
     return out
