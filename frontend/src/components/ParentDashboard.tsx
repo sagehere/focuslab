@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
-import type { ChildProfile, ParentDashboardData, ReadingSegment } from '../types';
+import type { ChildProfile, DailyPlan, ParentDashboardData, ReadingSegment } from '../types';
+import { DailyPlanEditor } from './DailyPlanEditor';
 
 interface ParentDashboardProps {
   profile: ChildProfile;
+  dailyPlan?: DailyPlan | null;
+  onPlanUpdated?: (updated: DailyPlan) => void;
   onExit: () => void;
 }
 
@@ -24,11 +27,17 @@ function parseBracketTemplate(template: string): ReadingSegment[] {
   });
 }
 
-export function ParentDashboard({ profile, onExit }: ParentDashboardProps) {
+export function ParentDashboard({
+  profile,
+  dailyPlan,
+  onPlanUpdated,
+  onExit,
+}: ParentDashboardProps) {
   const [pin, setPin] = useState('');
   const [unlockedPin, setUnlockedPin] = useState<string | null>(null);
   const [pinError, setPinError] = useState('');
   const [data, setData] = useState<ParentDashboardData | null>(null);
+  const [editingPlan, setEditingPlan] = useState(false);
 
   // Custom reading trap question form
   const [subject, setSubject] = useState('数学');
@@ -111,6 +120,20 @@ export function ParentDashboard({ profile, onExit }: ParentDashboardProps) {
           </div>
         </form>
       </div>
+    );
+  }
+
+  if (editingPlan && dailyPlan) {
+    return (
+      <DailyPlanEditor
+        profile={profile}
+        plan={dailyPlan}
+        onSaved={(updated) => {
+          onPlanUpdated?.(updated);
+          setEditingPlan(false);
+        }}
+        onCancel={() => setEditingPlan(false)}
+      />
     );
   }
 
@@ -198,6 +221,39 @@ export function ParentDashboard({ profile, onExit }: ParentDashboardProps) {
           </>
         )}
       </div>
+
+      {dailyPlan && (
+        <div className="panel">
+          <div className="arena-header" style={{ marginBottom: '0.75rem' }}>
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <h2 style={{ margin: 0 }}>当前每日科学计划配置</h2>
+                <span className="tag">{dailyPlan.science_evaluation.grade}</span>
+              </div>
+              <p className="muted" style={{ margin: '0.25rem 0 0', fontSize: '0.88rem' }}>
+                {dailyPlan.title} · 每日约 {dailyPlan.total_planned_minutes} 分钟 · 推荐时段 {dailyPlan.preferred_time}
+              </p>
+            </div>
+            <button
+              id="btn-parent-edit-plan"
+              type="button"
+              className="btn btn-primary"
+              onClick={() => setEditingPlan(true)}
+            >
+              为孩子调整每日计划
+            </button>
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+            {dailyPlan.steps
+              .filter((s) => s.enabled)
+              .map((s, idx) => (
+                <div key={s.id} className="panel-subtle" style={{ padding: '0.55rem 0.85rem', fontSize: '0.85rem' }}>
+                  <strong className="mono">{idx + 1}.</strong> {s.title}（{s.target_minutes} 分钟 · {s.target_trials} {s.unit}）
+                </div>
+              ))}
+          </div>
+        </div>
+      )}
 
       <div className="panel">
         <h2>自定义导入“审题陷阱题”（同步孩子平时错题）</h2>

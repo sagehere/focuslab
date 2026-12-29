@@ -64,6 +64,10 @@ async def create_profile(payload: ProfileCreate, db: AsyncSession = Depends(get_
     db.add(profile)
     await db.commit()
     await db.refresh(profile)
+    from app.routers.plans import ensure_daily_plan
+
+    await ensure_daily_plan(db, profile)
+    await db.refresh(profile)
     return await _build_profile_out(db, profile)
 
 

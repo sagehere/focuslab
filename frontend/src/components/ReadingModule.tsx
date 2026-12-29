@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { useGuardrail } from '../hooks/useGuardrail';
-import type { ChildProfile, ReadingQuestion, SessionSummary } from '../types';
+import type { ChildProfile, DailyPlanStep, ReadingQuestion, SessionSummary } from '../types';
 import { sound } from '../utils/sound';
 import { BreathingModal } from './BreathingModal';
 
 interface ReadingModuleProps {
   profile: ChildProfile;
+  planStep?: DailyPlanStep | null;
   onComplete: (summary: SessionSummary) => void;
   onExit: () => void;
 }
 
-export function ReadingModule({ profile, onComplete, onExit }: ReadingModuleProps) {
+export function ReadingModule({ profile, planStep, onComplete, onExit }: ReadingModuleProps) {
+  const targetQuestions = Math.max(1, planStep?.target_trials ?? 5);
   const [questions, setQuestions] = useState<ReadingQuestion[]>([]);
   const [sessionId, setSessionId] = useState<number | null>(null);
   const [qIdx, setQIdx] = useState(0);
@@ -31,7 +33,7 @@ export function ReadingModule({ profile, onComplete, onExit }: ReadingModuleProp
       api.getReadingQuestions(ageGroup),
       api.startSession(profile.id, 'reading'),
     ]).then(([qs, sess]) => {
-      setQuestions(qs.slice(0, 5));
+      setQuestions(qs.slice(0, targetQuestions));
       setSessionId(sess.session_id);
       setDifficulty(sess.recommended_difficulty);
       if (qs[0]) {
@@ -40,7 +42,7 @@ export function ReadingModule({ profile, onComplete, onExit }: ReadingModuleProp
       sessionStartRef.current = Date.now();
       questionStartRef.current = performance.now();
     });
-  }, [profile.age, profile.id]);
+  }, [profile.age, profile.id, targetQuestions]);
 
   const currentQ = questions[qIdx];
 
@@ -112,6 +114,7 @@ export function ReadingModule({ profile, onComplete, onExit }: ReadingModuleProp
         calm_breaks_used: guardrail.calmBreaksUsed,
         rage_click_events: guardrail.rageClickEvents,
         duration_seconds: durationSeconds,
+        plan_step_id: planStep?.id,
       });
       onComplete(summary);
       return;
@@ -137,7 +140,10 @@ export function ReadingModule({ profile, onComplete, onExit }: ReadingModuleProp
     <div className="panel">
       <div className="arena-header">
         <div>
-          <span className="tag">审题舱 · 先圈词后解锁</span>
+          <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+            <span className="tag">审题舱 · 先圈词后解锁</span>
+            {planStep && <span className="tag tag-amber">{planStep.phase_label}</span>}
+          </div>
           <h2 style={{ marginTop: '0.35rem' }}>
             {currentQ.subject}审题陷阱雷达 ({qIdx + 1}/{questions.length})
           </h2>

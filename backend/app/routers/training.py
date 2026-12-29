@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.adaptive import compute_next_difficulty, compute_rt_stats
 from app.database import get_db
 from app.models import ChildProfile, ReadingQuestion, TrainingSession, TrialLog
+from app.routers.plans import record_plan_step_completion
 from app.schemas import (
     ReadingQuestionOut,
     ReadingSegment,
@@ -153,6 +154,15 @@ async def end_session(
     if profile:
         profile.focus_points += points_earned
         profile.calm_badges += calm_badges_earned
+
+    await record_plan_step_completion(
+        db=db,
+        profile_id=session.profile_id,
+        module=session.module,
+        session_id=session.id,
+        plan_step_id=payload.plan_step_id,
+        plan_date=payload.plan_date,
+    )
 
     await db.commit()
 

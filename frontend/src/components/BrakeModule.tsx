@@ -1,21 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { useGuardrail } from '../hooks/useGuardrail';
-import type { ChildProfile, SessionSummary } from '../types';
+import type { ChildProfile, DailyPlanStep, SessionSummary } from '../types';
 import { sound } from '../utils/sound';
 import { BreathingModal } from './BreathingModal';
 
 interface BrakeModuleProps {
   profile: ChildProfile;
+  planStep?: DailyPlanStep | null;
   onComplete: (summary: SessionSummary) => void;
   onExit: () => void;
 }
 
 type OrbState = 'idle' | 'wait' | 'go' | 'stop';
 
-const TOTAL_TRIALS = 14;
-
-export function BrakeModule({ profile, onComplete, onExit }: BrakeModuleProps) {
+export function BrakeModule({ profile, planStep, onComplete, onExit }: BrakeModuleProps) {
+  const totalTrials = Math.max(4, planStep?.target_trials ?? 14);
   const [sessionId, setSessionId] = useState<number | null>(null);
   const [difficulty, setDifficulty] = useState(2);
   const [trialIndex, setTrialIndex] = useState(0);
@@ -48,16 +48,17 @@ export function BrakeModule({ profile, onComplete, onExit }: BrakeModuleProps) {
         calm_breaks_used: guardrail.calmBreaksUsed,
         rage_click_events: guardrail.rageClickEvents,
         duration_seconds: durationSeconds,
+        plan_step_id: planStep?.id,
       });
       onComplete(summary);
     },
-    [clearTimers, guardrail.calmBreaksUsed, guardrail.rageClickEvents, onComplete],
+    [clearTimers, guardrail.calmBreaksUsed, guardrail.rageClickEvents, onComplete, planStep?.id],
   );
 
   const scheduleNextTrial = useCallback(
     (sid: number, nextIdx: number, diff: number) => {
       clearTimers();
-      if (nextIdx > TOTAL_TRIALS) {
+      if (nextIdx > totalTrials) {
         finishSession(sid, diff);
         return;
       }
@@ -132,7 +133,7 @@ export function BrakeModule({ profile, onComplete, onExit }: BrakeModuleProps) {
 
       timersRef.current.push(t1);
     },
-    [clearTimers, finishSession, guardrail],
+    [clearTimers, finishSession, guardrail, totalTrials],
   );
 
   const handleStart = async () => {
@@ -222,12 +223,15 @@ export function BrakeModule({ profile, onComplete, onExit }: BrakeModuleProps) {
     <div className="panel">
       <div className="arena-header">
         <div>
-          <span className="tag">刹车舱 · 冲动抑制 (Stop-Signal)</span>
-          <h2 style={{ marginTop: '0.35rem' }}>极速刹停训练</h2>
+          <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+            <span className="tag">刹车舱 · 冲动抑制 (Stop-Signal)</span>
+            {planStep && <span className="tag tag-amber">{planStep.phase_label}</span>}
+          </div>
+          <h2 style={{ marginTop: '0.35rem' }}>{planStep ? planStep.title : '极速刹停训练'}</h2>
         </div>
         <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
           <span className="mono muted" style={{ fontSize: '0.88rem' }}>
-            难度 Lv.{difficulty} · {Math.min(trialIndex, TOTAL_TRIALS)}/{TOTAL_TRIALS}
+            难度 Lv.{difficulty} · {Math.min(trialIndex, totalTrials)}/{totalTrials}
           </span>
           <button
             id="btn-brake-sos"
@@ -246,7 +250,7 @@ export function BrakeModule({ profile, onComplete, onExit }: BrakeModuleProps) {
       </div>
 
       <div className="progress-track">
-        <div className="progress-fill" style={{ width: `${(trialIndex / TOTAL_TRIALS) * 100}%` }} />
+        <div className="progress-fill" style={{ width: `${(trialIndex / totalTrials) * 100}%` }} />
       </div>
 
       <div className="arena-stage">

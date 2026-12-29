@@ -32,6 +32,9 @@ class ChildProfile(Base):
     recitations: Mapped[list["RecitationItem"]] = relationship(
         back_populates="profile", cascade="all, delete-orphan"
     )
+    daily_plan: Mapped[Optional["DailyPlan"]] = relationship(
+        back_populates="profile", cascade="all, delete-orphan", uselist=False
+    )
 
 
 class TrainingSession(Base):
@@ -118,3 +121,69 @@ class RecitationItem(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     profile: Mapped[Optional["ChildProfile"]] = relationship(back_populates="recitations")
+
+
+class DailyPlan(Base):
+    __tablename__ = "daily_plans"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    profile_id: Mapped[int] = mapped_column(
+        ForeignKey("child_profiles.id", ondelete="CASCADE"), unique=True, index=True
+    )
+    title: Mapped[str] = mapped_column(String(100), nullable=False, default="科学每日专注计划")
+    # balanced | anti_careless | impulse_control | light_recovery | custom
+    preset_key: Mapped[str] = mapped_column(String(32), nullable=False, default="balanced")
+    preferred_time: Mapped[str] = mapped_column(String(48), nullable=False, default="放学后 17:30")
+    # JSON list of ISO weekdays (1=Mon .. 7=Sun)
+    active_days_json: Mapped[str] = mapped_column(Text, nullable=False, default="[1,2,3,4,5,6,7]")
+    science_note: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    is_customized: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+    profile: Mapped["ChildProfile"] = relationship(back_populates="daily_plan")
+    steps: Mapped[list["DailyPlanStep"]] = relationship(
+        back_populates="plan",
+        cascade="all, delete-orphan",
+        order_by="DailyPlanStep.step_order.asc()",
+    )
+
+
+class DailyPlanStep(Base):
+    __tablename__ = "daily_plan_steps"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    plan_id: Mapped[int] = mapped_column(ForeignKey("daily_plans.id", ondelete="CASCADE"), index=True)
+    step_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # brake | reading | math_switch | recitation
+    module: Mapped[str] = mapped_column(String(32), nullable=False)
+    # warmup | core | switch | consolidate | custom
+    phase: Mapped[str] = mapped_column(String(32), nullable=False, default="core")
+    title: Mapped[str] = mapped_column(String(80), nullable=False)
+    target_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
+    target_trials: Mapped[int] = mapped_column(Integer, nullable=False, default=10)
+    note: Mapped[str] = mapped_column(String(240), nullable=False, default="")
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+
+    plan: Mapped["DailyPlan"] = relationship(back_populates="steps")
+    checkins: Mapped[list["DailyPlanCheckin"]] = relationship(
+        back_populates="step", cascade="all, delete-orphan"
+    )
+
+
+class DailyPlanCheckin(Base):
+    __tablename__ = "daily_plan_checkins"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    profile_id: Mapped[int] = mapped_column(ForeignKey("child_profiles.id", ondelete="CASCADE"), index=True)
+    step_id: Mapped[int] = mapped_column(ForeignKey("daily_plan_steps.id", ondelete="CASCADE"), index=True)
+    # YYYY-MM-DD local date string
+    plan_date: Mapped[str] = mapped_column(String(10), nullable=False, index=True)
+    # completed | skipped
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="completed")
+    session_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("training_sessions.id", ondelete="SET NULL"), nullable=True
+    )
+    completed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    step: Mapped["DailyPlanStep"] = relationship(back_populates="checkins")

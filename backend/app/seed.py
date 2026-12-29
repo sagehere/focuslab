@@ -263,3 +263,10 @@ async def seed_initial_data(db: AsyncSession) -> None:
             )
 
     await db.commit()
+
+    # 4. Ensure every profile has an age-calibrated scientific daily plan
+    from app.routers.plans import ensure_daily_plan
+
+    all_profiles = (await db.execute(select(ChildProfile))).scalars().all()
+    for prof in all_profiles:
+        await ensure_daily_plan(db, prof)

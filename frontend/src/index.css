@@ -656,6 +656,326 @@ h3 {
   font-weight: 600;
 }
 
+/* Daily Plan Roadmap & Editor */
+.plan-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.plan-meta-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.4rem;
+}
+
+.plan-hero-bar {
+  margin-top: 1.15rem;
+  padding: 1rem 1.2rem;
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.plan-hero-progress {
+  flex: 1 1 260px;
+}
+
+.plan-timeline {
+  display: grid;
+  gap: 0.7rem;
+  margin-top: 1.15rem;
+  position: relative;
+}
+
+.plan-step-row {
+  display: grid;
+  grid-template-columns: 38px 1fr auto;
+  gap: 0.9rem;
+  align-items: center;
+  padding: 0.95rem 1.1rem;
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.14s ease;
+}
+
+.plan-step-row.is-current {
+  border-color: var(--primary);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.plan-step-row.is-completed {
+  opacity: 0.86;
+}
+
+.plan-step-row.is-skipped {
+  opacity: 0.6;
+}
+
+.plan-step-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 0.88rem;
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+  border: 1.5px solid var(--border);
+  flex-shrink: 0;
+}
+
+.plan-step-row.is-current .plan-step-badge {
+  background: var(--primary);
+  color: #fff;
+  border-color: var(--primary);
+}
+
+.plan-step-row.is-completed .plan-step-badge {
+  background: var(--success-soft);
+  color: var(--success);
+  border-color: var(--success);
+}
+
+.plan-step-body {
+  min-width: 0;
+}
+
+.plan-step-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-bottom: 0.25rem;
+}
+
+.plan-step-title {
+  font-weight: 700;
+  font-size: 1rem;
+  margin: 0;
+}
+
+.plan-step-note {
+  margin: 0.2rem 0 0;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+
+.plan-step-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.btn-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-muted);
+  padding: 0.4rem 0.65rem;
+  font-size: 0.84rem;
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background: var(--surface-subtle);
+  color: var(--text);
+}
+
+.btn-sm {
+  padding: 0.4rem 0.75rem;
+  font-size: 0.84rem;
+}
+
+.tag-success {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.tag-neutral {
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+}
+
+/* Weekday Pills */
+.weekday-row {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.weekday-pill {
+  min-width: 36px;
+  height: 34px;
+  padding: 0 0.55rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.weekday-pill.active {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.weekday-pill.readonly {
+  cursor: default;
+  height: 26px;
+  min-width: 28px;
+  padding: 0 0.35rem;
+  font-size: 0.75rem;
+}
+
+/* Science Rationale & Tips */
+.science-strip {
+  margin-top: 1.15rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+  display: grid;
+  gap: 0.7rem;
+}
+
+.science-tips {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.science-tip {
+  font-size: 0.85rem;
+  padding: 0.45rem 0.75rem;
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+}
+
+.science-tip-ok {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.science-tip-hint {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+/* Preset Picker Cards */
+.preset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.8rem;
+  margin-top: 0.8rem;
+}
+
+.preset-card {
+  background: var(--bg);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 1rem;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.65rem;
+  transition: border-color 0.16s ease, transform 0.14s ease, background-color 0.16s ease;
+}
+
+.preset-card:hover {
+  border-color: var(--primary);
+  transform: translateY(-1px);
+}
+
+.preset-card.selected {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+/* Plan Editor Step Cards */
+.editor-step-list {
+  display: grid;
+  gap: 0.8rem;
+  margin-top: 0.85rem;
+}
+
+.editor-step-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 1rem 1.1rem;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.editor-step-card.disabled-step {
+  opacity: 0.58;
+}
+
+.editor-step-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.editor-fields-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.65rem;
+}
+
+.field-label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.quick-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.4rem;
+}
+
+.quick-chip {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  border-radius: 999px;
+  padding: 0.2rem 0.65rem;
+  font-size: 0.78rem;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.quick-chip:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
 @media (max-width: 640px) {
   .topbar {
     padding: 0.65rem 0.9rem;
@@ -665,5 +985,14 @@ h3 {
   }
   .panel {
     padding: 1.1rem;
+  }
+  .plan-step-row {
+    grid-template-columns: 34px 1fr;
+  }
+  .plan-step-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+    padding-top: 0.35rem;
+    border-top: 1px dashed var(--border);
   }
 }

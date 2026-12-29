@@ -65,6 +65,8 @@ class SessionEndRequest(BaseModel):
     calm_breaks_used: int = Field(default=0, ge=0)
     rage_click_events: int = Field(default=0, ge=0)
     duration_seconds: int = Field(default=0, ge=0)
+    plan_step_id: Optional[int] = None
+    plan_date: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
 
 
 class SessionSummaryOut(BaseModel):
@@ -177,3 +179,119 @@ class ParentDashboardOut(BaseModel):
     emotion_trigger_insight: str
     module_stats: list[ModuleStatOut]
     recent_trends: list[SessionTrendPoint]
+
+
+# ---------- Daily Plan Schemas ----------
+
+
+class PlanScienceTip(BaseModel):
+    level: str  # ok | hint
+    text: str
+
+
+class PlanScienceEvaluation(BaseModel):
+    grade: str
+    total_minutes: int
+    recommended_min_minutes: int
+    recommended_max_minutes: int
+    has_warmup: bool
+    covered_domains: list[str]
+    tips: list[PlanScienceTip]
+
+
+class PlanMoodAdvice(BaseModel):
+    suggest_light_mode: bool
+    tone: str  # positive | gentle | neutral
+    message: str
+
+
+class DailyPlanStepInput(BaseModel):
+    id: Optional[int] = None
+    module: str = Field(pattern="^(brake|reading|math_switch|recitation)$")
+    phase: str = Field(default="core", pattern="^(warmup|core|switch|consolidate|custom)$")
+    title: str = Field(min_length=1, max_length=80)
+    target_minutes: int = Field(ge=1, le=20)
+    target_trials: int = Field(ge=1, le=40)
+    note: str = Field(default="", max_length=240)
+    enabled: bool = True
+
+
+class DailyPlanStepOut(BaseModel):
+    id: int
+    step_order: int
+    module: str
+    phase: str
+    phase_label: str
+    title: str
+    target_minutes: int
+    target_trials: int
+    unit: str
+    note: str
+    enabled: bool
+    today_status: str = "pending"  # pending | completed | skipped
+    completed_session_id: Optional[int] = None
+    completed_accuracy_pct: Optional[float] = None
+    completed_at: Optional[datetime] = None
+
+
+class DailyPlanUpdateRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=100)
+    preset_key: str = Field(default="custom", max_length=32)
+    preferred_time: str = Field(default="放学后 17:30", max_length=48)
+    active_days: list[int] = Field(min_length=1, max_length=7)
+    science_note: str = Field(default="", max_length=500)
+    steps: list[DailyPlanStepInput] = Field(min_length=1, max_length=8)
+
+
+class DailyPlanApplyPresetRequest(BaseModel):
+    preset_key: str = Field(pattern="^(balanced|anti_careless|impulse_control|light_recovery)$")
+
+
+class DailyPlanStepStatusRequest(BaseModel):
+    status: str = Field(pattern="^(pending|completed|skipped)$")
+    plan_date: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    session_id: Optional[int] = None
+
+
+class DailyPlanOut(BaseModel):
+    id: int
+    profile_id: int
+    title: str
+    preset_key: str
+    preferred_time: str
+    active_days: list[int]
+    science_note: str
+    is_customized: bool
+    plan_date: str
+    is_rest_day: bool
+    streak_days: int
+    total_planned_minutes: int
+    completed_minutes: int
+    completed_steps: int
+    total_enabled_steps: int
+    completion_pct: int
+    due_recitations_count: int
+    mood_advice: PlanMoodAdvice
+    science_evaluation: PlanScienceEvaluation
+    steps: list[DailyPlanStepOut]
+
+
+class PlanPresetStepOut(BaseModel):
+    module: str
+    phase: str
+    title: str
+    target_minutes: int
+    target_trials: int
+    note: str
+
+
+class PlanPresetOut(BaseModel):
+    key: str
+    name: str
+    badge: str
+    summary: str
+    science_basis: str
+    recommended_time: str
+    active_days: list[int]
+    total_minutes: int
+    steps: list[PlanPresetStepOut]

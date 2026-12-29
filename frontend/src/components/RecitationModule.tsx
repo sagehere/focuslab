@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
-import type { ChildProfile, RecitationItem } from '../types';
+import type { ChildProfile, DailyPlanStep, RecitationItem, SessionSummary } from '../types';
 import { sound } from '../utils/sound';
 
 interface RecitationModuleProps {
   profile: ChildProfile;
+  planStep?: DailyPlanStep | null;
+  onComplete?: (summary: SessionSummary) => void;
   onExit: () => void;
   onProfileUpdated: () => void;
 }
@@ -74,7 +76,14 @@ function tokenizeForStage(content: string, stage: number): TokenPart[] {
   return parts;
 }
 
-export function RecitationModule({ profile, onExit, onProfileUpdated }: RecitationModuleProps) {
+export function RecitationModule({
+  profile,
+  planStep,
+  onComplete,
+  onExit,
+  onProfileUpdated,
+}: RecitationModuleProps) {
+  const targetItems = Math.max(1, planStep?.target_trials ?? 1);
   const [items, setItems] = useState<RecitationItem[]>([]);
   const [activeId, setActiveId] = useState<number | null>(null);
   const [stage, setStage] = useState<number>(1);
@@ -84,6 +93,9 @@ export function RecitationModule({ profile, onExit, onProfileUpdated }: Recitati
   const [newSubject, setNewSubject] = useState('语文');
   const [newContent, setNewContent] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
+  const [reviewLog, setReviewLog] = useState<{ itemId: number; quality: number }[]>([]);
+  const [completing, setCompleting] = useState(false);
+  const sessionStartRef = useRef<number>(Date.now());
 
   const ageGroup = profile.age <= 10 ? 'junior' : 'senior';
 
@@ -96,6 +108,7 @@ export function RecitationModule({ profile, onExit, onProfileUpdated }: Recitati
   };
 
   useEffect(() => {
+    sessionStartRef.current = Date.now();
     loadItems();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile.id, ageGroup]);
@@ -144,6 +157,7 @@ export function RecitationModule({ profile, onExit, onProfileUpdated }: Recitati
       stage_completed: stage,
     });
     setItems((prev) => prev.map((it) => (it.id === updated.id ? updated : it)));
+    setReviewLog((prev) => [...prev, { itemId: activeItem.id, quality }]);
     onProfileUpdated();
     setNotice(
       quality >= 2
@@ -152,15 +166,56 @@ export function RecitationModule({ profile, onExit, onProfileUpdated }: Recitati
     );
   };
 
+  const handleFinishRecitationSession = async () => {
+    if (completing) return;
+    setCompleting(true);
+    try {
+      const sess = await api.startSession(profile.id, 'recitation');
+      const entries = reviewLog.length > 0 ? reviewLog : [{ itemId: activeItem?.id ?? 0, quality: 2 }];
+      for (let i = 0; i < entries.length; i += 1) {
+        await api.submitTrial(sess.session_id, {
+          trial_index: i + 1,
+          difficulty: Math.min(5, Math.max(1, stage + 1)),
+          is_correct: entries[i].quality >= 2,
+          is_impulsive_error: false,
+          meta: { recitation_id: entries[i].itemId, quality: entries[i].quality },
+        });
+      }
+      const durationSeconds = Math.max(30, Math.round((Date.now() - sessionStartRef.current) / 1000));
+      const summary = await api.endSession(sess.session_id, {
+        final_difficulty: Math.min(5, Math.max(1, stage + 1)),
+        calm_breaks_used: 0,
+        rage_click_events: 0,
+        duration_seconds: durationSeconds,
+        plan_step_id: planStep?.id,
+      });
+      if (onComplete) {
+        onComplete(summary);
+      } else {
+        onProfileUpdated();
+        onExit();
+      }
+    } finally {
+      setCompleting(false);
+    }
+  };
+
+  const goalReached = reviewLog.length >= targetItems;
+
   return (
     <div className="panel">
       <div className="arena-header">
         <div>
-          <span className="tag">记忆舱 · 阶梯挖空 + 间隔重复</span>
-          <h2 style={{ marginTop: '0.35rem' }}>真实课文高效背诵</h2>
+          <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+            <span className="tag">记忆舱 · 阶梯挖空 + 间隔重复</span>
+            {planStep && <span className="tag tag-amber">{planStep.phase_label}</span>}
+          </div>
+          <h2 style={{ marginTop: '0.35rem' }}>
+            {planStep ? planStep.title : '真实课文高效背诵'}
+          </h2>
         </div>
-        <div style={{ display: 'flex', gap: '0.5rem' }}>
-          <button id="btn-rec-add-toggle" className="btn btn-primary" onClick={() => setShowAdd((s) => !s)}>
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+          <button id="btn-rec-add-toggle" className="btn" onClick={() => setShowAdd((s) => !s)}>
             {showAdd ? '收起导入' : '+ 导入学校课文/考点'}
           </button>
           <button id="btn-rec-back" className="btn" onClick={onExit}>
@@ -168,6 +223,39 @@ export function RecitationModule({ profile, onExit, onProfileUpdated }: Recitati
           </button>
         </div>
       </div>
+
+      {planStep && (
+        <div
+          className="panel-subtle"
+          style={{
+            marginBottom: '1rem',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '0.75rem',
+          }}
+        >
+          <div style={{ fontSize: '0.88rem' }}>
+            <strong>今日记忆计划目标：</strong>
+            完成 <span className="mono">{Math.min(reviewLog.length, targetItems)} / {targetItems}</span> 篇自评打卡
+            {planStep.note && <span className="muted"> · {planStep.note}</span>}
+          </div>
+          <button
+            id="btn-rec-complete-plan"
+            type="button"
+            className={`btn btn-sm ${goalReached ? 'btn-primary' : ''}`}
+            disabled={reviewLog.length === 0 || completing}
+            onClick={handleFinishRecitationSession}
+          >
+            {completing
+              ? '记录中...'
+              : goalReached
+                ? '完成本节记忆训练 ✓'
+                : '完成至少 1 次自评后可打卡'}
+          </button>
+        </div>
+      )}
 
       {showAdd && (
         <form onSubmit={handleAdd} className="panel-subtle" style={{ marginBottom: '1.25rem', display: 'grid', gap: '0.75rem' }}>
@@ -273,6 +361,19 @@ export function RecitationModule({ profile, onExit, onProfileUpdated }: Recitati
               <button className="btn btn-primary" onClick={() => handleReview(3)}>非常流畅</button>
             </div>
           </div>
+
+          {!planStep && reviewLog.length > 0 && (
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={completing}
+                onClick={handleFinishRecitationSession}
+              >
+                {completing ? '记录中...' : `记录本次记忆训练（已自评 ${reviewLog.length} 次）`}
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

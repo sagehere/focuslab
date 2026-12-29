@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { useGuardrail } from '../hooks/useGuardrail';
-import type { ChildProfile, SessionSummary } from '../types';
+import type { ChildProfile, DailyPlanStep, SessionSummary } from '../types';
 import { sound } from '../utils/sound';
 import { BreathingModal } from './BreathingModal';
 
 interface MathSwitchModuleProps {
   profile: ChildProfile;
+  planStep?: DailyPlanStep | null;
   onComplete: (summary: SessionSummary) => void;
   onExit: () => void;
 }
@@ -21,8 +22,6 @@ interface MathTask {
   choices: number[];
   switchedFromPrev: boolean;
 }
-
-const TOTAL_TRIALS = 12;
 
 function generateMathTask(difficulty: number, age: number, prevOp: Op | null): MathTask {
   const ops: Op[] = difficulty >= 3 || age >= 11 ? ['+', '-', '×'] : ['+', '-'];
@@ -68,7 +67,8 @@ function generateMathTask(difficulty: number, age: number, prevOp: Op | null): M
   return { a, b, op, answer, choices, switchedFromPrev: prevOp !== null && prevOp !== op };
 }
 
-export function MathSwitchModule({ profile, onComplete, onExit }: MathSwitchModuleProps) {
+export function MathSwitchModule({ profile, planStep, onComplete, onExit }: MathSwitchModuleProps) {
+  const totalTrials = Math.max(4, planStep?.target_trials ?? 12);
   const [sessionId, setSessionId] = useState<number | null>(null);
   const [difficulty, setDifficulty] = useState(2);
   const [trialIndex, setTrialIndex] = useState(1);
@@ -98,10 +98,11 @@ export function MathSwitchModule({ profile, onComplete, onExit }: MathSwitchModu
         calm_breaks_used: guardrail.calmBreaksUsed,
         rage_click_events: guardrail.rageClickEvents,
         duration_seconds: durationSeconds,
+        plan_step_id: planStep?.id,
       });
       onComplete(summary);
     },
-    [guardrail.calmBreaksUsed, guardrail.rageClickEvents, onComplete],
+    [guardrail.calmBreaksUsed, guardrail.rageClickEvents, onComplete, planStep?.id],
   );
 
   const handleChoice = async (val: number) => {
@@ -143,7 +144,7 @@ export function MathSwitchModule({ profile, onComplete, onExit }: MathSwitchModu
     }
 
     window.setTimeout(() => {
-      if (trialIndex >= TOTAL_TRIALS) {
+      if (trialIndex >= totalTrials) {
         finish(sessionId, res.next_difficulty);
       } else {
         setTrialIndex((i) => i + 1);
@@ -160,8 +161,13 @@ export function MathSwitchModule({ profile, onComplete, onExit }: MathSwitchModu
     <div className="panel">
       <div className="arena-header">
         <div>
-          <span className="tag">稳算舱 · 符号高频切换</span>
-          <h2 style={{ marginTop: '0.35rem' }}>先看符号，再动脑 ({trialIndex}/{TOTAL_TRIALS})</h2>
+          <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+            <span className="tag">稳算舱 · 符号高频切换</span>
+            {planStep && <span className="tag tag-amber">{planStep.phase_label}</span>}
+          </div>
+          <h2 style={{ marginTop: '0.35rem' }}>
+            先看符号，再动脑 ({trialIndex}/{totalTrials})
+          </h2>
         </div>
         <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
           <span className="mono muted" style={{ fontSize: '0.88rem' }}>
@@ -181,7 +187,7 @@ export function MathSwitchModule({ profile, onComplete, onExit }: MathSwitchModu
       </div>
 
       <div className="progress-track">
-        <div className="progress-fill" style={{ width: `${((trialIndex - 1) / TOTAL_TRIALS) * 100}%` }} />
+        <div className="progress-fill" style={{ width: `${((trialIndex - 1) / totalTrials) * 100}%` }} />
       </div>
 
       <div className="arena-stage">
